@@ -189,7 +189,7 @@ export SOP_TEST_ADMIN_URL='postgresql+psycopg://postgres:${SOP_DB_PASSWORD}@db.i
 pytest -q
 ```
 
-Expected: **29 passed** (about 47 s). A verbose run with every test name is in
+Expected: **29 passed** (about 44 s). A verbose run with every test name is in
 `evidence/pytest.log`.
 
 | Test file | What it covers |
