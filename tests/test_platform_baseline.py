@@ -22,7 +22,7 @@ def test_pgvector_extension_is_installed(engine) -> None:
 def test_alembic_head_matches_models(engine) -> None:
     with engine.connect() as conn:
         revision = conn.execute(text("select version_num from alembic_version")).scalar_one()
-    assert revision == "0002_running_run_unique"
+    assert revision == "0003_identity_nonces"
 
 
 def test_partial_unique_index_protects_dedupe(engine) -> None:
@@ -33,3 +33,15 @@ def test_partial_unique_index_protects_dedupe(engine) -> None:
     assert "CREATE UNIQUE INDEX" in definition
     assert "'running'" in definition
     assert "deleted_at IS NULL" in definition
+
+
+def test_identity_nonce_unique_index_exists(engine) -> None:
+    with engine.connect() as conn:
+        definition = conn.execute(
+            text(
+                "select indexdef from pg_indexes "
+                "where indexname = 'uq_sop_identity_nonces_nonce'"
+            )
+        ).scalar_one()
+    assert "CREATE UNIQUE INDEX" in definition
+    assert "(nonce)" in definition

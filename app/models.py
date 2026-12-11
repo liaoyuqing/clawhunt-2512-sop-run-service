@@ -243,3 +243,25 @@ class SopRunEvent(AuditMixin, Base):
             name="ck_sop_run_events_type",
         ),
     )
+
+
+class SopIdentityNonce(AuditMixin, Base):
+    """One-shot nonces from signed identity assertions (replay protection).
+
+    This is security infrastructure rather than a business row: at verification time
+    the organisation is not known yet, so org_id and site_id stay nullable. Rows are
+    deleted once they are older than the acceptance window twice over.
+    """
+
+    __tablename__ = "sop_identity_nonces"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    site_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    nonce: Mapped[str] = mapped_column(String(128), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+    __table_args__ = (
+        UniqueConstraint("nonce", name="uq_sop_identity_nonces_nonce"),
+    )

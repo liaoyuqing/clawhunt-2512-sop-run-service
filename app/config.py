@@ -15,6 +15,8 @@ class Settings:
     crm_timeout_seconds: float = 3.0
     crm_stub_seed_path: str | None = None
     environment: str = "local"
+    identity_hmac_secret: str | None = None
+    identity_max_skew_seconds: int = 300
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -37,4 +39,6 @@ class Settings:
             crm_timeout_seconds=float(os.environ.get("SOP_CRM_TIMEOUT_SECONDS") or 3.0),
             crm_stub_seed_path=(os.environ.get("SOP_CRM_STUB_SEED_PATH") or "").strip() or None,
             environment=(os.environ.get("SOP_ENVIRONMENT") or "local").strip(),
+            identity_hmac_secret=(os.environ.get("SOP_IDENTITY_HMAC_SECRET") or "").strip() or None,
+            identity_max_skew_seconds=int(os.environ.get("SOP_IDENTITY_MAX_SKEW_SECONDS") or 300),
         )

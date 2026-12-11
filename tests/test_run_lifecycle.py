@@ -28,7 +28,10 @@ def _payload(code: str = TEMPLATE_CODE) -> dict:
 
 
 def _todo_names(client, run_id: str) -> list[str]:
-    detail = client.get(f"/api/sop/runs/{run_id}", headers=auth_headers())
+    detail = client.get(
+        f"/api/sop/runs/{run_id}",
+        headers=auth_headers(method="GET", path=f"/api/sop/runs/{run_id}"),
+    )
     assert detail.status_code == 200, detail.text
     return [todo["step_key"] for todo in detail.json()["todos"]]
 
@@ -53,12 +56,18 @@ def test_snapshot_freezes_plan_after_template_edit(client, session_factory, seed
         step.name = "改名后的步骤"
         session.commit()
 
-    detail = client.get(f"/api/sop/runs/{run_id}", headers=auth_headers())
+    detail = client.get(
+        f"/api/sop/runs/{run_id}",
+        headers=auth_headers(method="GET", path=f"/api/sop/runs/{run_id}"),
+    )
     plan = {item["step_key"]: item["name"] for item in detail.json()["plan"]}
     assert plan["collect_docs"] == "收集入会材料"
 
     completed = client.post(
-        f"/api/sop/runs/{run_id}/steps/collect_docs/complete", headers=auth_headers()
+        f"/api/sop/runs/{run_id}/steps/collect_docs/complete",
+        headers=auth_headers(
+            method="POST", path=f"/api/sop/runs/{run_id}/steps/collect_docs/complete"
+        ),
     )
     assert completed.status_code == 200, completed.text
     assert [todo["name"] for todo in completed.json()["materialized"]] == ["审核入会材料"]
@@ -92,17 +101,37 @@ def test_dependency_chain_materializes_progressively(client, session_factory, se
     run_id = run.json()["run_id"]
     assert _todo_names(client, run_id) == ["collect_docs"]
 
-    first = client.post(f"/api/sop/runs/{run_id}/steps/collect_docs/complete", headers=auth_headers())
+    first = client.post(
+        f"/api/sop/runs/{run_id}/steps/collect_docs/complete",
+        headers=auth_headers(
+            method="POST", path=f"/api/sop/runs/{run_id}/steps/collect_docs/complete"
+        ),
+    )
     assert [todo["step_key"] for todo in first.json()["materialized"]] == ["review_docs"]
     assert first.json()["pending_count"] == 1
 
-    second = client.post(f"/api/sop/runs/{run_id}/steps/review_docs/complete", headers=auth_headers())
+    second = client.post(
+        f"/api/sop/runs/{run_id}/steps/review_docs/complete",
+        headers=auth_headers(
+            method="POST", path=f"/api/sop/runs/{run_id}/steps/review_docs/complete"
+        ),
+    )
     assert [todo["step_key"] for todo in second.json()["materialized"]] == ["sign_contract"]
 
-    third = client.post(f"/api/sop/runs/{run_id}/steps/sign_contract/complete", headers=auth_headers())
+    third = client.post(
+        f"/api/sop/runs/{run_id}/steps/sign_contract/complete",
+        headers=auth_headers(
+            method="POST", path=f"/api/sop/runs/{run_id}/steps/sign_contract/complete"
+        ),
+    )
     assert [todo["step_key"] for todo in third.json()["materialized"]] == ["provision_space"]
 
-    last = client.post(f"/api/sop/runs/{run_id}/steps/provision_space/complete", headers=auth_headers())
+    last = client.post(
+        f"/api/sop/runs/{run_id}/steps/provision_space/complete",
+        headers=auth_headers(
+            method="POST", path=f"/api/sop/runs/{run_id}/steps/provision_space/complete"
+        ),
+    )
     assert last.json()["run_status"] == "completed"
     assert last.json()["pending_count"] == 0
 
@@ -112,9 +141,19 @@ def test_dependency_chain_materializes_progressively(client, session_factory, se
 
 def test_completing_a_step_twice_is_idempotent(client, seeded) -> None:
     run_id = client.post("/api/sop/runs", json=_payload(), headers=auth_headers()).json()["run_id"]
-    first = client.post(f"/api/sop/runs/{run_id}/steps/collect_docs/complete", headers=auth_headers())
+    first = client.post(
+        f"/api/sop/runs/{run_id}/steps/collect_docs/complete",
+        headers=auth_headers(
+            method="POST", path=f"/api/sop/runs/{run_id}/steps/collect_docs/complete"
+        ),
+    )
     assert first.json()["already_completed"] is False
-    second = client.post(f"/api/sop/runs/{run_id}/steps/collect_docs/complete", headers=auth_headers())
+    second = client.post(
+        f"/api/sop/runs/{run_id}/steps/collect_docs/complete",
+        headers=auth_headers(
+            method="POST", path=f"/api/sop/runs/{run_id}/steps/collect_docs/complete"
+        ),
+    )
     assert second.status_code == 200, second.text
     assert second.json()["already_completed"] is True
     assert second.json()["materialized"] == []
@@ -163,10 +202,10 @@ def test_unknown_business_object_returns_404(client, seeded) -> None:
     assert response.json()["detail"]["code"] == "biz_object_not_found"
 
 
-def test_missing_identity_header_returns_401(client, seeded) -> None:
+def test_missing_identity_assertion_returns_401(client, seeded) -> None:
     response = client.post("/api/sop/runs", json=_payload())
     assert response.status_code == 401
-    assert response.json()["detail"]["code"] == "employee_identity_required"
+    assert response.json()["detail"]["code"] == "identity_assertion_missing"
 
 
 def test_dependency_cycle_is_rejected_before_any_run_is_created(client, db) -> None:

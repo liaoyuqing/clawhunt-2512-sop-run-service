@@ -41,6 +41,7 @@ from tests.constants import (
     ORG_ID,
     SITE_A_ID,
     SITE_B_ID,
+    TEST_IDENTITY_SECRET,
     TEMPLATE_CODE,
     auth_headers,
 )
@@ -90,7 +91,10 @@ def main() -> int:
             OBJECT_B_ID: {EMPLOYEE_ID, MANAGER_ID},
         },
     )
-    settings = Settings(database_url=database_url, crm_mode="stub")
+    identity_secret = (os.environ.get("SOP_IDENTITY_HMAC_SECRET") or "").strip() or TEST_IDENTITY_SECRET
+    settings = Settings(
+        database_url=database_url, crm_mode="stub", identity_hmac_secret=identity_secret
+    )
     app = create_app(settings, crm=crm, engine=engine, session_factory=session_factory)
 
     with engine.connect() as conn:
@@ -121,8 +125,13 @@ def main() -> int:
         }
 
         # AC1: two manual triggers, same template and same object.
-        first = client.post("/api/sop/runs", json=payload, headers=auth_headers(EMPLOYEE_ID))
-        second = client.post("/api/sop/runs", json=payload, headers=auth_headers(EMPLOYEE_ID))
+        run_path = "/api/sop/runs"
+        first = client.post(
+            run_path, json=payload, headers=auth_headers(EMPLOYEE_ID, method="POST", path=run_path)
+        )
+        second = client.post(
+            run_path, json=payload, headers=auth_headers(EMPLOYEE_ID, method="POST", path=run_path)
+        )
         with engine.connect() as conn:
             run_rows = conn.execute(text(
                 "SELECT count(*) FROM sop_runs WHERE template_id = "
@@ -143,7 +152,7 @@ def main() -> int:
         not_applicable = client.post(
             "/api/sop/runs",
             json={**payload, "biz_object_id": str(OBJECT_B_ID)},
-            headers=auth_headers(EMPLOYEE_ID),
+            headers=auth_headers(EMPLOYEE_ID, method="POST", path=run_path),
         )
         show("AC2 template not applicable to the site returns 422", {
             "status": not_applicable.status_code,
@@ -152,7 +161,10 @@ def main() -> int:
 
         # AC3: only steps without prerequisites get todos.
         run_id = first.json()["run_id"]
-        detail = client.get(f"/api/sop/runs/{run_id}", headers=auth_headers(EMPLOYEE_ID))
+        detail_path = f"/api/sop/runs/{run_id}"
+        detail = client.get(
+            detail_path, headers=auth_headers(EMPLOYEE_ID, method="GET", path=detail_path)
+        )
         plan = detail.json()["plan"]
         dependency_free = [step["step_key"] for step in plan if not step["depends_on"]]
         with engine.connect() as conn:
@@ -176,10 +188,35 @@ def main() -> int:
         })
 
         # AC4: an employee without access to the object is refused.
-        denied = client.post("/api/sop/runs", json=payload, headers=auth_headers(INTERN_ID))
+        denied = client.post(
+            run_path, json=payload, headers=auth_headers(INTERN_ID, method="POST", path=run_path)
+        )
         show("AC4 employee without object access gets 403", {
             "status": denied.status_code,
             "body": denied.json(),
+        })
+
+        # Identity assertion: unsigned, tampered and replayed calls are refused.
+        unsigned = client.post(
+            run_path, json=payload, headers={"X-Employee-Id": str(EMPLOYEE_ID)}
+        )
+        tampered_headers = auth_headers(EMPLOYEE_ID, method="POST", path=run_path)
+        tampered_signature = tampered_headers["X-Identity-Signature"]
+        tampered_headers["X-Identity-Signature"] = (
+            "0" if tampered_signature[0] != "0" else "1"
+        ) + tampered_signature[1:]
+        tampered = client.post(run_path, json=payload, headers=tampered_headers)
+        replay_headers = auth_headers(EMPLOYEE_ID, method="POST", path=run_path)
+        replay_first = client.post(run_path, json=payload, headers=replay_headers)
+        replay_second = client.post(run_path, json=payload, headers=replay_headers)
+        show("Identity assertion: unsigned / tampered / replayed", {
+            "unsigned_status": unsigned.status_code,
+            "unsigned_code": unsigned.json().get("detail", {}).get("code"),
+            "tampered_status": tampered.status_code,
+            "tampered_code": tampered.json().get("detail", {}).get("code"),
+            "replay_first_status": replay_first.status_code,
+            "replay_second_status": replay_second.status_code,
+            "replay_second_code": replay_second.json().get("detail", {}).get("code"),
         })
 
     engine.dispose()

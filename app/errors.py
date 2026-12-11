@@ -50,9 +50,31 @@ class BizObjectAccessDenied(SopError):
     code = "biz_object_access_denied"
 
 
-class EmployeeIdentityRequired(SopError):
+class IdentitySecretMissing(SopError):
+    """The service cannot verify any assertion: fail closed, never fall back to the header."""
+
+    status_code = 503
+    code = "identity_secret_missing"
+
+
+class IdentityAssertionMissing(SopError):
     status_code = 401
-    code = "employee_identity_required"
+    code = "identity_assertion_missing"
+
+
+class IdentitySignatureInvalid(SopError):
+    status_code = 401
+    code = "identity_signature_invalid"
+
+
+class IdentityTimestampExpired(SopError):
+    status_code = 401
+    code = "identity_timestamp_expired"
+
+
+class IdentityNonceReplayed(SopError):
+    status_code = 401
+    code = "identity_nonce_replayed"
 
 
 class EmployeeUnknown(SopError):

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Iterator
+from typing import Iterator
 
-from fastapi import Depends, Header, Request
+from fastapi import Request
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.errors import EmployeeIdentityRequired
+from app.identity import IdentityVerifier
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -20,14 +20,15 @@ def get_session(request: Request) -> Iterator[Session]:
         session.close()
 
 
-def require_employee_id(
-    x_employee_id: Annotated[str | None, Header(alias="X-Employee-Id")] = None,
-) -> uuid.UUID:
-    if not x_employee_id:
-        raise EmployeeIdentityRequired(
-            "X-Employee-Id header is required (delegated identity from the platform gateway)"
-        )
-    try:
-        return uuid.UUID(x_employee_id)
-    except ValueError as exc:
-        raise EmployeeIdentityRequired("X-Employee-Id must be a UUID") from exc
+def require_employee_id(request: Request) -> uuid.UUID:
+    """Trust the employee id only after the gateway assertion signature verifies."""
+
+    verifier: IdentityVerifier = request.app.state.identity_verifier
+    return verifier.verify(
+        method=request.method,
+        path=request.url.path,
+        employee_id=request.headers.get("X-Employee-Id"),
+        timestamp=request.headers.get("X-Identity-Timestamp"),
+        nonce=request.headers.get("X-Identity-Nonce"),
+        signature=request.headers.get("X-Identity-Signature"),
+    )

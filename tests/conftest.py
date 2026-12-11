@@ -31,12 +31,13 @@ from tests.constants import (  # noqa: E402
     ORG_ID,
     SITE_A_ID,
     SITE_B_ID,
+    TEST_IDENTITY_SECRET,
 )
 
 TEST_DB_NAME = "sop2512_it"
 
 TRUNCATE_SQL = (
-    "TRUNCATE TABLE sop_run_events, sop_run_steps, sop_runs, "
+    "TRUNCATE TABLE sop_identity_nonces, sop_run_events, sop_run_steps, sop_runs, "
     "sop_template_step_dependencies, sop_template_steps, "
     "sop_template_version_sites, sop_template_versions, sop_templates "
     "RESTART IDENTITY CASCADE"
@@ -153,7 +154,21 @@ def seeded(db):
 
 @pytest.fixture()
 def client(session_factory, engine, crm) -> Iterator[TestClient]:
-    settings = Settings(database_url=str(engine.url), crm_mode="stub")
+    settings = Settings(
+        database_url=str(engine.url),
+        crm_mode="stub",
+        identity_hmac_secret=TEST_IDENTITY_SECRET,
+    )
+    app = create_app(settings, crm=crm, engine=engine, session_factory=session_factory)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture()
+def client_without_identity_secret(session_factory, engine, crm) -> Iterator[TestClient]:
+    """An app that was started without a verification secret: it must fail closed."""
+
+    settings = Settings(database_url=str(engine.url), crm_mode="stub", identity_hmac_secret=None)
     app = create_app(settings, crm=crm, engine=engine, session_factory=session_factory)
     with TestClient(app) as test_client:
         yield test_client

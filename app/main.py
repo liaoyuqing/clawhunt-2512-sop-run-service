@@ -20,6 +20,7 @@ from app.config import Settings
 from app.crm import CrmGateway, build_crm
 from app.db import create_engine_from_settings, create_session_factory
 from app.errors import SopError
+from app.identity import IdentityVerifier
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -46,6 +47,11 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.crm = crm
+    app.state.identity_verifier = IdentityVerifier(
+        secret=settings.identity_hmac_secret,
+        session_factory=session_factory,
+        max_skew_seconds=settings.identity_max_skew_seconds,
+    )
 
     @app.exception_handler(SopError)
     async def sop_error_handler(request: Request, exc: SopError) -> JSONResponse:
@@ -72,5 +78,9 @@ def create_app(
             session.execute(text("select 1"))
         return {"status": "ready"}
 
-    logger.info("sop run service configured (crm_mode=%s)", settings.crm_mode)
+    logger.info(
+        "sop run service configured (crm_mode=%s, identity_verification=%s)",
+        settings.crm_mode,
+        "on" if app.state.identity_verifier.configured else "off (fail closed)",
+    )
     return app
