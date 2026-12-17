@@ -13,6 +13,7 @@ never point it at a database that holds real data.
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import sys
@@ -31,6 +32,8 @@ from app.config import Settings
 from app.crm import BizObject, Employee, StubCrm
 from app.db import create_session_factory
 from app.main import create_app
+from app.services.runs import start_run
+from app.services.templates import load_lineage
 from tests.constants import (
     BIZ_OBJECT_TYPE,
     EMPLOYEE_ID,
@@ -218,6 +221,71 @@ def main() -> int:
             "replay_second_status": replay_second.status_code,
             "replay_second_code": replay_second.json().get("detail", {}).get("code"),
         })
+
+    # Direct start_run call (no HTTP): the required crm gateway writes the 「启动 SOP」
+    # timeline entry. A second template lineage is used so this creates a new run
+    # without touching the still-running AC1 instance on the default template.
+    direct_code = "sop.direct_call_probe"
+    with session_factory() as session:
+        seed_template(session, code=direct_code, name="直接调用验证 SOP")
+    direct_crm = StubCrm(
+        employees=[
+            Employee(id=EMPLOYEE_ID, org_id=ORG_ID, name="测试销售"),
+            Employee(id=MANAGER_ID, org_id=ORG_ID, name="测试主管"),
+            Employee(id=INTERN_ID, org_id=ORG_ID, name="无权限实习生"),
+        ],
+        objects=[
+            BizObject(
+                id=OBJECT_A_ID,
+                org_id=ORG_ID,
+                site_id=SITE_A_ID,
+                object_type=BIZ_OBJECT_TYPE,
+                title="虚构会员企业甲",
+            ),
+        ],
+        viewers={OBJECT_A_ID: {EMPLOYEE_ID, MANAGER_ID}},
+    )
+    with session_factory() as session:
+        with session.begin():
+            lineage = load_lineage(session, org_id=ORG_ID, code=direct_code)
+            biz_object = direct_crm.get_object(
+                org_id=ORG_ID, object_type=BIZ_OBJECT_TYPE, object_id=OBJECT_A_ID
+            )
+            direct_result = start_run(
+                session,
+                lineage=lineage,
+                biz_object=biz_object,
+                site_id=biz_object.site_id,
+                source="automation",
+                actor_id=EMPLOYEE_ID,
+                crm=direct_crm,
+            )
+            direct_reused = direct_result.reused
+            direct_run_id = str(direct_result.run.id)
+            direct_todo_keys = [todo.step_key for todo in direct_result.todos]
+    crm_parameter = inspect.signature(start_run).parameters["crm"]
+    direct_entries = direct_crm.timeline_for(OBJECT_A_ID)
+    show("Direct start_run call (no HTTP): required crm writes the 启动 SOP timeline", {
+        "crm_parameter_required": crm_parameter.default is inspect.Parameter.empty,
+        "crm_parameter_kind": str(crm_parameter.kind),
+        "source": "automation",
+        "run_id": direct_run_id,
+        "reused": direct_reused,
+        "todo_step_keys": direct_todo_keys,
+        "timeline_entry_count": len(direct_entries),
+        "timeline": [
+            {
+                "entry_id": str(entry.entry_id),
+                "org_id": str(entry.org_id),
+                "biz_object_id": str(entry.biz_object_id),
+                "actor_id": str(entry.actor_id),
+                "kind": entry.kind,
+                "title": entry.title,
+                "body": entry.body,
+            }
+            for entry in direct_entries
+        ],
+    })
 
     engine.dispose()
     return 0

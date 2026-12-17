@@ -1,7 +1,8 @@
 """SOP run orchestration.
 
-start_run(lineage, biz_object, site_id, source) is the single entry point for creating
-instances. Concurrency safety does not depend on a Redis lock: a partial unique index
+start_run(lineage, biz_object, site_id, source, actor_id, crm) is the single entry point for creating
+instances. The crm gateway is required so that a started run always writes its
+「启动 SOP」timeline entry. Concurrency safety does not depend on a Redis lock: a partial unique index
 (uq_sop_runs_running_object) plus INSERT ... ON CONFLICT DO NOTHING guarantees that two
 simultaneous triggers for the same template and object can only create one running row.
 """
@@ -105,8 +106,13 @@ def start_run(
     site_id: uuid.UUID,
     source: str,
     actor_id: uuid.UUID,
-    crm: CrmGateway | None = None,
+    crm: CrmGateway,
 ) -> StartRunResult:
+    """Create (or reuse) a run and append the 「启动 SOP」 timeline record.
+
+    crm is a required keyword argument: every trigger path must provide the CRM
+    gateway, so no caller can silently skip the object timeline write.
+    """
     if biz_object.org_id != lineage.org_id:
         raise BizObjectAccessDenied(
             "business object belongs to another organization",
@@ -193,27 +199,26 @@ def start_run(
     )
     session.flush()
 
-    if crm is not None:
-        try:
-            crm.append_timeline(
-                org_id=run.org_id,
-                biz_object=biz_object,
-                actor_id=actor_id,
-                kind="sop_started",
-                title="启动 SOP",
-                body=f"启动 SOP：{lineage.name}（模板版本 v{resolved.version_no}）",
-            )
-        except CrmUnavailable as exc:
-            # The run is durable even when CRM is down; the failure is auditable and the
-            # caller can retry the timeline sync. Losing an SOP instance is worse.
-            _record_event(
-                session,
-                run,
-                "timeline_write_failed",
-                {"error": str(exc), "kind": "sop_started"},
-                actor_id,
-            )
-            session.flush()
+    try:
+        crm.append_timeline(
+            org_id=run.org_id,
+            biz_object=biz_object,
+            actor_id=actor_id,
+            kind="sop_started",
+            title="启动 SOP",
+            body=f"启动 SOP：{lineage.name}（模板版本 v{resolved.version_no}）",
+        )
+    except CrmUnavailable as exc:
+        # The run is durable even when CRM is down; the failure is auditable and the
+        # caller can retry the timeline sync. Losing an SOP instance is worse.
+        _record_event(
+            session,
+            run,
+            "timeline_write_failed",
+            {"error": str(exc), "kind": "sop_started"},
+            actor_id,
+        )
+        session.flush()
 
     return StartRunResult(run=run, reused=False, todos=load_todos(session, run.id))
 

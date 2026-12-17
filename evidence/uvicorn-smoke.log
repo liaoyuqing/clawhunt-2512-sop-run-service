@@ -1,3 +1,5 @@
+$ python -m uvicorn app.main:create_app --factory --port 60514
 GET /healthz -> 200 {"status":"ok","environment":"local","crm_mode":"stub"}
 GET /readyz -> 200 {"status":"ready"}
+
 EXIT: 0

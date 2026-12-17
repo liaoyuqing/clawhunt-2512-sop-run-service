@@ -1,4 +1,4 @@
-$ C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m alembic upgrade head
+$ E:\AI接单\Clawhunt\delivery\work\2512\rework1-venv\Scripts\python.exe -m alembic upgrade head
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_sop_schema, initial SOP schema (templates, versions, steps, runs, todos, audit events)

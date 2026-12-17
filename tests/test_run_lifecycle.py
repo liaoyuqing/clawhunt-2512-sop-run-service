@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+import inspect
 
 from sqlalchemy import func, select
 
 from app.models import SopRun, SopRunEvent, SopRunStep, SopTemplateStep
-from app.services.runs import trigger_manual_run
+from app.services.runs import start_run, trigger_manual_run
+from app.services.templates import load_lineage
 from tests.constants import (
     BIZ_OBJECT_TYPE,
     EMPLOYEE_ID,
     OBJECT_A_ID,
+    ORG_ID,
     TEMPLATE_CODE,
     auth_headers,
 )
@@ -79,6 +82,39 @@ def test_start_run_writes_timeline_entry(client, crm, seeded) -> None:
     assert len(entries) == 1
     assert entries[0].kind == "sop_started"
     assert "启动 SOP" in entries[0].title
+    assert entries[0].actor_id == EMPLOYEE_ID
+
+
+def test_start_run_direct_call_requires_crm_and_writes_timeline(crm, seeded, session_factory) -> None:
+    """Calling the instance-creation entry point directly still writes 「启动 SOP」."""
+
+    # crm is a required keyword-only parameter: a trigger path cannot omit it.
+    parameter = inspect.signature(start_run).parameters["crm"]
+    assert parameter.default is inspect.Parameter.empty
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+
+    with session_factory() as session:
+        with session.begin():
+            biz_object = crm.get_object(
+                org_id=ORG_ID, object_type=BIZ_OBJECT_TYPE, object_id=OBJECT_A_ID
+            )
+            lineage = load_lineage(session, org_id=ORG_ID, code=TEMPLATE_CODE)
+            result = start_run(
+                session,
+                lineage=lineage,
+                biz_object=biz_object,
+                site_id=biz_object.site_id,
+                source="api",
+                actor_id=EMPLOYEE_ID,
+                crm=crm,
+            )
+            assert result.reused is False
+            assert result.run.source == "api"
+
+    entries = crm.timeline_for(OBJECT_A_ID)
+    assert len(entries) == 1
+    assert entries[0].kind == "sop_started"
+    assert entries[0].title == "启动 SOP"
     assert entries[0].actor_id == EMPLOYEE_ID
 
 

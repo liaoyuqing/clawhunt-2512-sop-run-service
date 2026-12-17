@@ -1,54 +1,56 @@
-$ C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m pytest -v
+$ E:\AI接单\Clawhunt\delivery\work\2512\rework1-venv\Scripts\python.exe -m pytest -v
 ============================= test session starts =============================
-platform win32 -- Python 3.11.9, pytest-8.3.4, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
+platform win32 -- Python 3.11.9, pytest-8.3.4, pluggy-1.7.0 -- E:\AI接单\Clawhunt\delivery\work\2512\rework1-venv\Scripts\python.exe
 cachedir: .pytest_cache
-hypothesis profile 'default'
-metadata: {'Python': '3.11.9', 'Platform': 'Windows-10-10.0.26300-SP0', 'Packages': {'pytest': '8.3.4', 'pluggy': '1.7.0'}, 'Plugins': {'hypothesis': '6.170.27', 'cov': '6.0.0', 'html': '4.2.0', 'metadata': '3.1.1', 'playwright': '0.10.0', 'timeout': '2.3.1', 'xdist': '3.6.1', 'schemathesis': '4.35.0', 'Faker': '40.69.0', 'anyio': '4.15.1', 'hydra-core': '1.3.2', 'typeguard': '4.5.2'}, 'JAVA_HOME': 'D:\\dev\\jdk-17.0.20+8'}
-rootdir: E:\AI接单\Clawhunt\delivery\work\2512\repo
+rootdir: E:\AI接单\Clawhunt\delivery\work\2512\rework1-src
 configfile: pytest.ini
 testpaths: tests
-plugins: hypothesis-6.170.27, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
-timeout: 180.0s
-timeout method: thread
-timeout func_only: False
-collecting ... collected 29 items
+plugins: anyio-4.16.0
+collecting ... collected 31 items
 
 tests/test_acceptance_criteria.py::test_ac1_repeat_trigger_returns_same_run_id PASSED [  3%]
 tests/test_acceptance_criteria.py::test_ac2_template_not_applicable_returns_422 PASSED [  6%]
-tests/test_acceptance_criteria.py::test_ac3_only_dependency_free_steps_get_todos PASSED [ 10%]
-tests/test_acceptance_criteria.py::test_ac4_employee_without_object_access_gets_403 PASSED [ 13%]
-tests/test_acceptance_criteria.py::test_ac4_manager_can_trigger_for_visible_object PASSED [ 17%]
-tests/test_crm_http_adapter.py::test_adapter_reads_employee_and_object PASSED [ 20%]
-tests/test_crm_http_adapter.py::test_adapter_maps_missing_object_to_domain_error PASSED [ 24%]
-tests/test_identity_assertion.py::test_identity_signature_required PASSED [ 27%]
-tests/test_identity_assertion.py::test_identity_signature_invalid PASSED [ 31%]
-tests/test_identity_assertion.py::test_identity_timestamp_expired PASSED [ 34%]
-tests/test_identity_assertion.py::test_identity_nonce_replayed PASSED    [ 37%]
+tests/test_acceptance_criteria.py::test_ac3_only_dependency_free_steps_get_todos PASSED [  9%]
+tests/test_acceptance_criteria.py::test_ac4_employee_without_object_access_gets_403 PASSED [ 12%]
+tests/test_acceptance_criteria.py::test_ac4_manager_can_trigger_for_visible_object PASSED [ 16%]
+tests/test_crm_http_adapter.py::test_adapter_reads_employee_and_object PASSED [ 19%]
+tests/test_crm_http_adapter.py::test_adapter_maps_missing_object_to_domain_error PASSED [ 22%]
+tests/test_crm_http_adapter.py::test_integration_points_use_expected_method_path_query_and_body PASSED [ 25%]
+tests/test_identity_assertion.py::test_identity_signature_required PASSED [ 29%]
+tests/test_identity_assertion.py::test_identity_signature_invalid PASSED [ 32%]
+tests/test_identity_assertion.py::test_identity_timestamp_expired PASSED [ 35%]
+tests/test_identity_assertion.py::test_identity_nonce_replayed PASSED    [ 38%]
 tests/test_identity_assertion.py::test_identity_secret_missing_fail_closed PASSED [ 41%]
-tests/test_platform_baseline.py::test_database_is_postgres_16 PASSED     [ 44%]
+tests/test_platform_baseline.py::test_database_is_postgres_16 PASSED     [ 45%]
 tests/test_platform_baseline.py::test_pgvector_extension_is_installed PASSED [ 48%]
 tests/test_platform_baseline.py::test_alembic_head_matches_models PASSED [ 51%]
-tests/test_platform_baseline.py::test_partial_unique_index_protects_dedupe PASSED [ 55%]
+tests/test_platform_baseline.py::test_partial_unique_index_protects_dedupe PASSED [ 54%]
 tests/test_platform_baseline.py::test_identity_nonce_unique_index_exists PASSED [ 58%]
-tests/test_run_lifecycle.py::test_latest_published_version_is_selected PASSED [ 62%]
-tests/test_run_lifecycle.py::test_snapshot_freezes_plan_after_template_edit PASSED [ 65%]
-tests/test_run_lifecycle.py::test_start_run_writes_timeline_entry PASSED [ 68%]
-tests/test_run_lifecycle.py::test_timeline_outage_does_not_lose_the_run PASSED [ 72%]
-tests/test_run_lifecycle.py::test_dependency_chain_materializes_progressively PASSED [ 75%]
-tests/test_run_lifecycle.py::test_completing_a_step_twice_is_idempotent PASSED [ 79%]
-tests/test_run_lifecycle.py::test_concurrent_triggers_create_exactly_one_run PASSED [ 82%]
-tests/test_run_lifecycle.py::test_unknown_template_returns_404 PASSED    [ 86%]
-tests/test_run_lifecycle.py::test_template_without_published_version_returns_409 PASSED [ 89%]
+tests/test_run_lifecycle.py::test_latest_published_version_is_selected PASSED [ 61%]
+tests/test_run_lifecycle.py::test_snapshot_freezes_plan_after_template_edit PASSED [ 64%]
+tests/test_run_lifecycle.py::test_start_run_writes_timeline_entry PASSED [ 67%]
+tests/test_run_lifecycle.py::test_start_run_direct_call_requires_crm_and_writes_timeline PASSED [ 70%]
+tests/test_run_lifecycle.py::test_timeline_outage_does_not_lose_the_run PASSED [ 74%]
+tests/test_run_lifecycle.py::test_dependency_chain_materializes_progressively PASSED [ 77%]
+tests/test_run_lifecycle.py::test_completing_a_step_twice_is_idempotent PASSED [ 80%]
+tests/test_run_lifecycle.py::test_concurrent_triggers_create_exactly_one_run PASSED [ 83%]
+tests/test_run_lifecycle.py::test_unknown_template_returns_404 PASSED    [ 87%]
+tests/test_run_lifecycle.py::test_template_without_published_version_returns_409 PASSED [ 90%]
 tests/test_run_lifecycle.py::test_unknown_business_object_returns_404 PASSED [ 93%]
 tests/test_run_lifecycle.py::test_missing_identity_assertion_returns_401 PASSED [ 96%]
 tests/test_run_lifecycle.py::test_dependency_cycle_is_rejected_before_any_run_is_created PASSED [100%]
 
 ============================== warnings summary ===============================
-C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40
-  C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+..\rework1-venv\Lib\site-packages\starlette\testclient.py:40
+  E:\AI接单\Clawhunt\delivery\work\2512\rework1-venv\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
     _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
 
+..\rework1-venv\Lib\site-packages\_pytest\config\__init__.py:1441
+  E:\AI接单\Clawhunt\delivery\work\2512\rework1-venv\Lib\site-packages\_pytest\config\__init__.py:1441: PytestConfigWarning: Unknown config option: timeout
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================= 29 passed, 1 warning in 44.00s ========================
+================= 31 passed, 2 warnings in 841.92s (0:14:01) ==================
 
 EXIT: 0

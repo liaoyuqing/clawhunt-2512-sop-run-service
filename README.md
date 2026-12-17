@@ -15,6 +15,9 @@ Business rules implemented:
 * The caller must be allowed to see the business object (checked through the CRM
   boundary); otherwise the request is refused with 403.
 * Starting a run appends a `启动 SOP` record to the object timeline through CRM.
+  `start_run` requires the CRM gateway (`crm: CrmGateway`, keyword-only), so
+  every trigger path — manual or future — writes that entry; skipping is not
+  possible by omitting the argument.
 
 ## Stack
 
@@ -189,15 +192,17 @@ export SOP_TEST_ADMIN_URL='postgresql+psycopg://postgres:${SOP_DB_PASSWORD}@db.i
 pytest -q
 ```
 
-Expected: **29 passed** (about 44 s). A verbose run with every test name is in
-`evidence/pytest.log`.
+Expected: **31 passed** (the evidence run took 14 min 01 s on the shared
+PostgreSQL 16 instance; wall time depends on database load). A verbose run with
+every test name is in `evidence/pytest.log`. The suite has 5 acceptance,
+13 lifecycle, 5 platform baseline, 3 CRM HTTP adapter and 5 identity tests.
 
 | Test file | What it covers |
 | --- | --- |
 | `tests/test_acceptance_criteria.py` | the four acceptance criteria plus the happy path for a manager |
-| `tests/test_run_lifecycle.py` | version selection, snapshot immutability, timeline write, timeline outage, progressive materialization, concurrent triggers, 404/409/401/cycle handling |
+| `tests/test_run_lifecycle.py` | version selection, snapshot immutability, timeline write (HTTP and direct `start_run` call), `crm` required parameter, timeline outage, progressive materialization, concurrent triggers, 404/409/401/cycle handling |
 | `tests/test_platform_baseline.py` | server is PostgreSQL 16, pgvector installed, Alembic head == models, partial unique index present |
-| `tests/test_crm_http_adapter.py` | HTTP CRM adapter mapping and error translation (no empty mocks) |
+| `tests/test_crm_http_adapter.py` | HTTP CRM adapter mapping, method/path/query/body contract for every S2-CRM integration point (visibility check is POST with JSON body), and error translation |
 | `tests/test_identity_assertion.py` | signed assertion required, tampered signature, expired timestamp, replayed nonce, secret-missing fail closed |
 
 ## Acceptance criteria
@@ -227,7 +232,11 @@ Captured live against the migrated database with `python scripts/ac_probe.py`
   not move an in-flight run.
 * **Timeline is best effort.** If CRM rejects the timeline write, the run is
   still created and a `timeline_write_failed` event is recorded; the response
-  stays 201. Losing the audit line must not lose the run.
+  stays 201. Losing the audit line must not lose the run. `crm` is a required
+  keyword-only parameter of `start_run`, not an optional one: there is no
+  silent skip path. A direct call (`start_run(...)` without HTTP) writes the
+  same `sop_started` / `启动 SOP` entry, covered by
+  `tests/test_run_lifecycle.py::test_start_run_direct_call_requires_crm_and_writes_timeline`.
 * **Check order protects information.** Identity (401), object existence (404),
   object visibility (403), template (404) and site applicability (422) are
   checked in that order, so an unauthorized caller cannot probe template data.
@@ -239,15 +248,28 @@ Captured live against the migrated database with `python scripts/ac_probe.py`
 ## CRM integration points (ticket S2-CRM)
 
 The service depends on the CRM boundary through `app/crm.py`. The HTTP adapter
-(`HttpCrmGateway`) expects these internal endpoints, authenticated with
-`X-CRM-Service-Token` and `X-Org-Id`:
+ (`HttpCrmGateway`) expects these internal endpoints. Every request carries
+ `X-CRM-Service-Token` when `SOP_CRM_SERVICE_TOKEN` is configured; object-scoped
+ calls also carry `X-Org-Id` (the employee lookup does not):
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/internal/v1/employees/{employee_id}` | resolve org and display name |
-| GET | `/internal/v1/biz-objects/{object_type}/{object_id}` | object exists, site, title |
-| GET | `/internal/v1/biz-objects/{object_type}/{object_id}/permissions:check?employee_id=...` | may this employee see the object |
-| POST | `/internal/v1/biz-objects/{object_type}/{object_id}/timeline` | append `启动 SOP` |
+| Method | Path | Query | JSON request body | `X-Org-Id` | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/internal/v1/employees/{employee_id}` | none | none | not sent | resolve org and display name |
+| GET | `/internal/v1/biz-objects/{object_type}/{object_id}` | none | none | required | object exists, site, title |
+| POST | `/internal/v1/biz-objects/{object_type}/{object_id}/permissions:check` | none | `{"employee_id":"<employee uuid>"}` | required | may this employee see the object; response `{"allowed":true}` |
+| POST | `/internal/v1/biz-objects/{object_type}/{object_id}/timeline` | none | `{"kind":"sop_started","title":"启动 SOP","body":"...","actor_id":"<employee uuid>","occurred_at":"<ISO-8601 timestamp>"}` | required | append `启动 SOP`; response `{"entry_id":"<uuid>"}` |
+
+The visibility check is a **POST** whose `employee_id` travels in the JSON
+request body, never in the query string. `permissions:check` returns
+`{"allowed": bool}`; the timeline endpoint answers with the created
+`entry_id`. `tests/test_crm_http_adapter.py::test_integration_points_use_expected_method_path_query_and_body`
+pins the HTTP method, path, query string and body location for all four
+integration points at the `httpx.MockTransport` boundary, so an S2-CRM
+implementation built from this README will not disagree with the adapter.
+
+`start_run` in `app/services/runs.py` is the instance-creation entry point and
+takes the CRM gateway as a required keyword-only argument; the manual trigger
+passes the application gateway. See Design notes for the timeline guarantee.
 
 For local development and the test suite, `StubCrm` implements the same
 protocol with explicit viewer sets and a `fail_timeline` switch. When S2-CRM
@@ -268,3 +290,7 @@ All logs are UTF-8 without BOM. `python scripts/collect_evidence.py` creates a
 throwaway database (`sop2512_evidence`) from `SOP_TEST_ADMIN_URL`, migrates it,
 runs the probe and the four Alembic steps, and records every exit code. The
 shared test database is never migrated in place because other tickets use it.
+`evidence/ac-states.log` also contains a direct `start_run` block (no HTTP):
+the required `crm` parameter is reported, and the resulting `sop_started`
+timeline entry (`kind`, `title: 启动 SOP`, body, actor) is printed from the
+in-process CRM stub.
